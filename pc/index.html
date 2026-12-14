@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스마트 금고 PC 모니터</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--tx:#1b2330;--sub:#6a7384;--line:#dfe3ea;--ac:#2456d6;--bad:#d92d20}
+@media (prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1a2029;--tx:#e6e9ef;--sub:#97a1b3;--line:#2a3240;--ac:#7fa0ff;--bad:#ff6b5e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:14px 20px;background:var(--card);border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0 auto 0 0}
+h2{font-size:14px;margin:0 0 10px;color:var(--sub);font-weight:600}
+main{max-width:1000px;margin:0 auto;padding:16px;display:grid;gap:14px}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+button{font:inherit;padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--tx);cursor:pointer}
+button:hover{border-color:var(--ac)}
+button.p{background:var(--ac);border-color:var(--ac);color:#fff}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+input{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--tx);width:90px}
+#badge{padding:3px 14px;border-radius:99px;font-weight:700;background:var(--line);color:var(--tx)}
+#badge[data-s="0"]{background:#dbeafe;color:#1e40af}
+#badge[data-s="1"]{background:#fef3c7;color:#92400e}
+#badge[data-s="2"]{background:#dcfce7;color:#166534}
+#badge[data-s="3"]{background:var(--bad);color:#fff}
+#badge[data-s="4"]{background:#fee2e2;color:#991b1b}
+.vals{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.vals div{padding:8px 10px;border:1px solid var(--line);border-radius:6px}
+.vals small{display:block;color:var(--sub);font-size:12px}
+.vals b{font-size:20px;font-variant-numeric:tabular-nums}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+.row label{color:var(--sub)}
+.log{max-height:240px;overflow:auto;font-size:14px}
+table{width:100%;border-collapse:collapse}
+td{padding:3px 8px;border-bottom:1px solid var(--line)}
+td:first-child{color:var(--sub);white-space:nowrap;width:1%}
+#con{font:12px/1.5 ui-monospace,Consolas,monospace;color:var(--sub);max-height:120px;overflow:auto;white-space:pre-wrap}
+.warn{color:var(--bad)}
+</style>
+</head>
+<body>
+<header>
+  <h1>스마트 금고</h1>
+  <span id="badge" data-s="">연결 안 됨</span>
+  <button id="conn" class="p">UNO 연결</button>
+</header>
+<main>
+  <p id="nosup" class="warn" hidden>이 브라우저는 Web Serial을 지원하지 않습니다. Chrome 또는 Edge로 열어 주세요.</p>
+
+  <section>
+    <h2>현재 상태</h2>
+    <div class="vals">
+      <div><small>온도</small><b data-k="t">-</b></div>
+      <div><small>습도</small><b data-k="h">-</b></div>
+      <div><small>조도</small><b data-k="light">-</b></div>
+      <div><small>거리</small><b data-k="dist">-</b></div>
+      <div><small>다이얼</small><b data-k="pot">-</b></div>
+      <div><small>서보 각도</small><b data-k="ang">-</b></div>
+      <div><small>오류 횟수</small><b data-k="err">-</b></div>
+      <div><small>내부 LED</small><b data-k="led">-</b></div>
+      <div><small>문</small><b data-k="door">-</b></div>
+      <div><small>사람 접근</small><b data-k="near">-</b></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>제어</h2>
+    <div class="row">
+      <button data-cmd="GET">상태 요청</button>
+      <button data-cmd="LOCK">원격 잠금</button>
+      <button data-cmd="ALARMOFF">경보 해제</button>
+    </div>
+    <div class="row">
+      <label>온도 경고(°C)</label><input id="tl" type="number" step="0.5" min="0" max="60">
+      <label>습도 경고(%)</label><input id="hl" type="number" step="1" min="0" max="100">
+      <label>문 열림 경고(초)</label><input id="wl" type="number" step="1" min="1" max="60">
+      <button id="setcfg">설정 보내기</button>
+    </div>
+    <div class="row">
+      <label>새 조합 (1=버튼1, 2=버튼2, 4=버튼3, 합쳐서 5=1+3)</label>
+      <input class="pw" type="number" min="1" max="7" value="5">
+      <input class="pw" type="number" min="1" max="7" value="2">
+      <input class="pw" type="number" min="1" max="7" value="6">
+      <button id="setpw">조합 변경</button>
+      <small class="warn">금고가 열린 상태에서만 바뀝니다</small>
+    </div>
+  </section>
+
+  <section>
+    <h2>출입 기록</h2>
+    <div class="row"><button id="csv">CSV로 저장</button><button id="clr">지우기</button></div>
+    <div class="log"><table><tbody id="rows"></tbody></table></div>
+  </section>
+
+  <section>
+    <h2>통신 점검</h2>
+    <div class="row">
+      <input id="raw" style="width:220px" placeholder="예: GET  (본문만, $ 와 체크섬 제외)">
+      <button id="rawok">보내기</button>
+      <button id="rawbad">체크섬 틀리게 보내기</button>
+    </div>
+    <div class="row"><span>정상 수신 <b id="sok">0</b></span><span>체크섬/형식 오류 <b id="sbad">0</b></span><span>NAK <b id="snak">0</b></span></div>
+    <div id="con"></div>
+  </section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id), q=s=>document.querySelector(s);
+const STATE=['잠김','다이얼 입력','열림','경보','경보 쿨다운'];
+const EVT={BOOT:'장치 시작',COMBO_OK:'조합 성공',COMBO_FAIL:'조합 실패',UNLOCK:'완전 해제 (내부 LED 켜짐)',LOCK:'잠김 (내부 LED 꺼짐)',ALARM:'경보 시작 (서보 전원 차단)',LOCKOUT_END:'경보 종료 (서보 전원 복구)',DOOR_OPEN:'문 열림',DOOR_CLOSE:'문 닫힘',DOOR_WARN:'문 열림 방치 경고',TEMP:'온도 경고',HUMI:'습도 경고',NEAR:'사람 접근'};
+let port=null,writer=null,reader=null,stat={ok:0,bad:0,nak:0},rows=[];
+
+const cx=b=>{let x=0;for(const c of b)x^=c.charCodeAt(0);return x};
+const hex=n=>n.toString(16).toUpperCase().padStart(2,'0');
+
+function note(m){const c=$('con');c.textContent=new Date().toLocaleTimeString('ko-KR',{hour12:false})+'  '+m+'\n'+c.textContent.split('\n').slice(0,40).join('\n')}
+function upd(){$('sok').textContent=stat.ok;$('sbad').textContent=stat.bad;$('snak').textContent=stat.nak}
+function setConn(on){$('conn').textContent=on?'연결 끊기':'UNO 연결';if(!on){$('badge').dataset.s='';$('badge').textContent='연결 안 됨'}}
+
+async function send(body,bad){
+  if(!writer){note('먼저 UNO를 연결하세요');return}
+  let c=cx(body);if(bad)c=(c+1)&255;
+  const line='$'+body+'*'+hex(c)+'\n';
+  await writer.write(new TextEncoder().encode(line));
+  note('보냄  '+line.trim());
+}
+
+function addRow(code,detail){
+  const t=new Date().toLocaleString('sv-SE'),txt=(EVT[code]||code)+(detail?' '+detail:'');
+  rows.push([t,code,detail||'']);
+  const tr=document.createElement('tr');
+  tr.innerHTML='<td></td><td></td>';tr.children[0].textContent=t.slice(11);tr.children[1].textContent=txt;
+  $('rows').prepend(tr);if($('rows').children.length>200)$('rows').lastChild.remove();
+}
+
+function onEvent(c,a){
+  let d='';
+  if(c==='COMBO_FAIL')d='('+a+'회)';
+  else if(a!==undefined)d=a==='1'?'발생':'해제';
+  if(c==='NEAR')d=a==='1'?'접근':'멀어짐';
+  addRow(c,d);
+}
+
+function onStatus(v){
+  const [s,err,pot,light,dist,t,h,ang,led,door,near]=v;
+  $('badge').dataset.s=s;$('badge').textContent=STATE[s]||('상태 '+s);
+  const m={t:t.toFixed(1)+' °C',h:h.toFixed(1)+' %',light,dist:dist>=999?'-':dist+' cm',pot,ang:ang+'°',err:err+' / 3',led:led?'켜짐':'꺼짐',door:door?'열림':'닫힘',near:near?'있음':'없음'};
+  for(const k in m)q('[data-k="'+k+'"]').textContent=m[k];
+}
+
+function onCfg(f){
+  if(document.activeElement.closest('.row')?.contains($('tl')))return;
+  $('tl').value=f[1];$('hl').value=f[2];$('wl').value=f[3];
+}
+
+function handle(l){
+  if(l[0]!=='$')return;                       // 디버그 문장은 무시
+  const k=l.lastIndexOf('*');
+  if(k<0||l.length-k!==3||cx(l.slice(1,k))!==parseInt(l.slice(k+1),16)){stat.bad++;upd();return}
+  stat.ok++;
+  const f=l.slice(1,k).split(','),t=f[0];
+  if(t==='ST'&&f.length===12)onStatus(f.slice(1).map(Number));
+  else if(t==='EV')onEvent(f[1],f[2]);
+  else if(t==='CFG')onCfg(f);
+  else if(t==='ACK')note('ACK  '+f[1]);
+  else if(t==='NAK'){stat.nak++;note('NAK  '+f[1]+'  '+f[2]);}
+  upd();
+}
+
+async function open(p){
+  try{await p.open({baudRate:9600,dataBits:8,parity:'none',stopBits:1})}catch(e){note('포트를 열 수 없음: '+e.message);return}
+  port=p;writer=p.writable.getWriter();reader=p.readable.getReader();setConn(true);note('연결됨 (9600 8N1)');
+  const dec=new TextDecoder();let buf='';
+  try{for(;;){
+    const r=await reader.read();if(r.done)break;
+    buf+=dec.decode(r.value,{stream:true});
+    let i;while((i=buf.indexOf('\n'))>=0){handle(buf.slice(0,i).trim());buf=buf.slice(i+1)}
+    if(buf.length>300)buf='';
+  }}catch(e){note('수신 오류: '+e.message)}
+  try{reader.releaseLock();writer.releaseLock();await p.close()}catch(e){}
+  port=writer=reader=null;setConn(false);note('연결 끊김');
+}
+
+$('conn').onclick=async()=>{
+  if(port){reader.cancel();return}
+  try{open(await navigator.serial.requestPort())}catch(e){}
+};
+if('serial' in navigator){
+  navigator.serial.addEventListener('connect',async()=>{if(!port){const [p]=await navigator.serial.getPorts();if(p)open(p)}});
+}else{$('nosup').hidden=false;$('conn').disabled=true}
+
+document.querySelectorAll('[data-cmd]').forEach(b=>b.onclick=()=>send(b.dataset.cmd));
+$('setcfg').onclick=async()=>{
+  if($('tl').value)await send('SET,TEMP,'+$('tl').value);
+  if($('hl').value)await send('SET,HUMI,'+$('hl').value);
+  if($('wl').value)await send('SET,WARN,'+$('wl').value);
+};
+$('setpw').onclick=()=>send('SETPW,'+[...document.querySelectorAll('.pw')].map(i=>i.value).join(','));
+$('rawok').onclick=()=>send($('raw').value.trim());
+$('rawbad').onclick=()=>send($('raw').value.trim(),true);
+$('clr').onclick=()=>{rows=[];$('rows').innerHTML=''};
+$('csv').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\ufeff시각,코드,상세\n'+rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'}));
+  a.download='safe_log_'+Date.now()+'.csv';a.click();
+};
+</script>
+</body>
+</html>
